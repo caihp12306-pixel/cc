@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟</title>
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --surface: #16213e;
+    --text: #e0e0e0;
+    --text-secondary: #a0a0b0;
+    --accent: #e74c3c;
+    --accent-glow: rgba(231, 76, 60, 0.3);
+    --green: #2ecc71;
+    --green-glow: rgba(46, 204, 113, 0.3);
+    --blue: #3498db;
+    --blue-glow: rgba(52, 152, 219, 0.3);
+    --ring-bg: #2a2a4a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    user-select: none;
+    -webkit-user-select: none;
+    overflow: hidden;
+  }
+
+  .bg-pattern {
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse at 50% 0%, rgba(231,76,60,0.08) 0%, transparent 60%),
+      radial-gradient(ellipse at 80% 80%, rgba(52,152,219,0.06) 0%, transparent 50%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+  }
+
+  .timer-section {
+    position: relative;
+    width: 320px;
+    height: 320px;
+  }
+
+  .ring-svg {
+    transform: rotate(-90deg);
+    width: 100%;
+    height: 100%;
+  }
+
+  .ring-bg {
+    fill: none;
+    stroke: var(--ring-bg);
+    stroke-width: 8;
+  }
+
+  .ring-progress {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 8;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 1s linear, stroke 0.5s ease;
+  }
+
+  .time-display {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .time-text {
+    font-size: 72px;
+    font-weight: 200;
+    letter-spacing: 2px;
+    font-variant-numeric: tabular-nums;
+    font-family: 'SF Mono', 'Cascadia Code', 'Fira Code', monospace;
+    transition: color 0.5s ease;
+  }
+
+  .mode-label {
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    margin-top: 4px;
+    transition: color 0.5s ease;
+  }
+
+  .mode-tabs {
+    display: flex;
+    background: var(--surface);
+    border-radius: 40px;
+    padding: 4px;
+    gap: 2px;
+  }
+
+  .mode-tab {
+    padding: 10px 24px;
+    border-radius: 36px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+  }
+
+  .mode-tab.active {
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 4px 15px var(--accent-glow);
+  }
+
+  .mode-tab:hover:not(.active) {
+    color: var(--text);
+    background: rgba(255,255,255,0.05);
+  }
+
+  .controls {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+  }
+
+  .btn {
+    border: none;
+    cursor: pointer;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+  }
+
+  .btn-main {
+    width: 64px;
+    height: 64px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 24px;
+    box-shadow: 0 8px 30px var(--accent-glow);
+  }
+
+  .btn-main:hover {
+    transform: scale(1.08);
+    box-shadow: 0 12px 40px var(--accent-glow);
+  }
+
+  .btn-main:active {
+    transform: scale(0.95);
+  }
+
+  .btn-main.pause-mode {
+    background: #f39c12;
+    box-shadow: 0 8px 30px rgba(243, 156, 18, 0.3);
+  }
+
+  .btn-secondary {
+    width: 44px;
+    height: 44px;
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-size: 16px;
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+
+  .btn-secondary:hover {
+    color: var(--text);
+    background: #1e2a4a;
+    border-color: rgba(255,255,255,0.12);
+  }
+
+  .btn-secondary:active {
+    transform: scale(0.92);
+  }
+
+  .pomodoro-counter {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--ring-bg);
+    transition: all 0.5s ease;
+  }
+
+  .dot.done {
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent-glow);
+  }
+
+  .dot.done.long-break-dot {
+    background: var(--blue);
+    box-shadow: 0 0 8px var(--blue-glow);
+  }
+
+  .hint {
+    font-size: 12px;
+    color: var(--text-secondary);
+    letter-spacing: 1px;
+    opacity: 0.6;
+  }
+
+  /* mode-specific colors */
+  .container.work-mode .ring-progress { stroke: var(--accent); }
+  .container.work-mode .btn-main { background: var(--accent); box-shadow: 0 8px 30px var(--accent-glow); }
+  .container.work-mode .time-text { color: var(--accent); }
+
+  .container.short-break-mode .ring-progress { stroke: var(--green); }
+  .container.short-break-mode .btn-main { background: var(--green); box-shadow: 0 8px 30px var(--green-glow); }
+  .container.short-break-mode .time-text { color: var(--green); }
+  .container.short-break-mode .mode-tab.active { background: var(--green); box-shadow: 0 4px 15px var(--green-glow); }
+
+  .container.long-break-mode .ring-progress { stroke: var(--blue); }
+  .container.long-break-mode .btn-main { background: var(--blue); box-shadow: 0 8px 30px var(--blue-glow); }
+  .container.long-break-mode .time-text { color: var(--blue); }
+  .container.long-break-mode .mode-tab.active { background: var(--blue); box-shadow: 0 4px 15px var(--blue-glow); }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+
+  .time-text.paused {
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  /* settings button */
+  .btn-settings {
+    position: fixed;
+    top: 24px;
+    right: 24px;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.08);
+    background: var(--surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s ease;
+    z-index: 10;
+  }
+  .btn-settings:hover {
+    color: var(--text);
+    border-color: rgba(255,255,255,0.16);
+    transform: rotate(60deg);
+  }
+
+  /* settings modal */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+  .modal-overlay.open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .modal {
+    background: var(--surface);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 20px;
+    padding: 32px;
+    width: 320px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    transform: translateY(12px);
+    transition: transform 0.25s ease;
+  }
+  .modal-overlay.open .modal {
+    transform: translateY(0);
+  }
+
+  .modal-title {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+
+  .modal-close {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    width: 28px;
+    height: 28px;
+    border: none;
+    background: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    transition: all 0.2s;
+  }
+  .modal-close:hover { color: var(--text); background: rgba(255,255,255,0.06); }
+
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .setting-label {
+    font-size: 14px;
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  .setting-input-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--bg);
+    border-radius: 10px;
+    padding: 4px;
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+
+  .setting-btn {
+    width: 30px;
+    height: 30px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    border-radius: 8px;
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+    font-family: inherit;
+  }
+  .setting-btn:hover { background: rgba(255,255,255,0.08); color: var(--text); }
+
+  .setting-value {
+    width: 40px;
+    text-align: center;
+    font-size: 16px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    font-family: 'SF Mono', 'Cascadia Code', 'Fira Code', monospace;
+    color: var(--text);
+    background: transparent;
+    border: none;
+    outline: none;
+    -moz-appearance: textfield;
+  }
+  .setting-value::-webkit-outer-spin-button,
+  .setting-value::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+  .setting-unit {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-right: 6px;
+  }
+
+  .modal-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 4px;
+  }
+
+  .btn-save {
+    flex: 1;
+    padding: 10px;
+    border: none;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    letter-spacing: 0.5px;
+    transition: all 0.2s;
+  }
+  .btn-save:hover { box-shadow: 0 4px 15px var(--accent-glow); }
+
+  .btn-defaults {
+    padding: 10px 16px;
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .btn-defaults:hover { color: var(--text); border-color: rgba(255,255,255,0.2); }
+</style>
+</head>
+<body>
+<div class="bg-pattern"></div>
+
+<div class="container work-mode" id="app">
+  <div class="pomodoro-counter" id="counter"></div>
+
+  <div class="timer-section">
+    <svg class="ring-svg" viewBox="0 0 320 320">
+      <circle class="ring-bg" cx="160" cy="160" r="148"/>
+      <circle class="ring-progress" id="ring" cx="160" cy="160" r="148"
+        stroke-dasharray="929.9" stroke-dashoffset="0"/>
+    </svg>
+    <div class="time-display">
+      <span class="time-text" id="timer">25:00</span>
+      <span class="mode-label" id="modeLabel">专注</span>
+    </div>
+  </div>
+
+  <div class="mode-tabs">
+    <button class="mode-tab active" data-mode="work">番茄</button>
+    <button class="mode-tab" data-mode="shortBreak">短休息</button>
+    <button class="mode-tab" data-mode="longBreak">长休息</button>
+  </div>
+
+  <div class="controls">
+    <button class="btn btn-secondary" id="btnSkip" title="跳过">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+    </button>
+    <button class="btn btn-main" id="btnMain" title="开始 (空格键)">
+      <svg id="iconPlay" width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,3 20,12 6,21"/></svg>
+      <svg id="iconPause" width="28" height="28" viewBox="0 0 24 24" fill="currentColor" style="display:none"><rect x="4" y="3" width="6" height="18" rx="1"/><rect x="14" y="3" width="6" height="18" rx="1"/></svg>
+    </button>
+    <button class="btn btn-secondary" id="btnReset" title="重置">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><line x1="16" y1="8" x2="8" y2="8"/><line x1="8" y1="8" x2="8" y2="16"/></svg>
+    </button>
+  </div>
+
+  <span class="hint">按空格键 开始 / 暂停</span>
+</div>
+
+<!-- Settings button -->
+<button class="btn-settings" id="btnSettings" title="自定义时长">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="3"/>
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+  </svg>
+</button>
+
+<!-- Settings modal -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <span class="modal-title">自定义时长</span>
+    <button class="modal-close" id="btnModalClose">&times;</button>
+
+    <div class="setting-row">
+      <span class="setting-label">🍅 番茄</span>
+      <div class="setting-input-group">
+        <button class="setting-btn" data-target="work" data-dir="-1">−</button>
+        <input class="setting-value" id="valWork" type="number" min="1" max="120" value="25">
+        <button class="setting-btn" data-target="work" data-dir="1">+</button>
+        <span class="setting-unit">分钟</span>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <span class="setting-label">☕ 短休息</span>
+      <div class="setting-input-group">
+        <button class="setting-btn" data-target="shortBreak" data-dir="-1">−</button>
+        <input class="setting-value" id="valShortBreak" type="number" min="1" max="60" value="5">
+        <button class="setting-btn" data-target="shortBreak" data-dir="1">+</button>
+        <span class="setting-unit">分钟</span>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <span class="setting-label">🌿 长休息</span>
+      <div class="setting-input-group">
+        <button class="setting-btn" data-target="longBreak" data-dir="-1">−</button>
+        <input class="setting-value" id="valLongBreak" type="number" min="1" max="120" value="15">
+        <button class="setting-btn" data-target="longBreak" data-dir="1">+</button>
+        <span class="setting-unit">分钟</span>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn-save" id="btnSave">保存</button>
+      <button class="btn-defaults" id="btnDefaults">恢复默认</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const DEFAULTS = {
+  work: 25,
+  shortBreak: 5,
+  longBreak: 15,
+};
+
+const LABELS = {
+  work: '专注',
+  shortBreak: '短休息',
+  longBreak: '长休息',
+};
+
+function loadSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('pomodoro-settings'));
+    if (saved && typeof saved.work === 'number' && typeof saved.shortBreak === 'number' && typeof saved.longBreak === 'number') {
+      return {
+        work: Math.max(1, Math.min(120, saved.work)),
+        shortBreak: Math.max(1, Math.min(60, saved.shortBreak)),
+        longBreak: Math.max(1, Math.min(120, saved.longBreak)),
+      };
+    }
+  } catch (_) {}
+  return { ...DEFAULTS };
+}
+
+function saveSettings(s) {
+  localStorage.setItem('pomodoro-settings', JSON.stringify(s));
+}
+
+function getDurations(settings) {
+  return {
+    work: settings.work * 60,
+    shortBreak: settings.shortBreak * 60,
+    longBreak: settings.longBreak * 60,
+  };
+}
+
+const settings = loadSettings();
+const durations = getDurations(settings);
+
+const CIRCUMFERENCE = 2 * Math.PI * 148;
+
+class PomodoroApp {
+  constructor() {
+    this.mode = 'work';
+    this.timeLeft = durations.work;
+    this.totalTime = durations.work;
+    this.isRunning = false;
+    this.intervalId = null;
+    this.pomodoroCount = 0;
+    this.settings = settings;
+
+    this.el = {
+      app: document.getElementById('app'),
+      timer: document.getElementById('timer'),
+      modeLabel: document.getElementById('modeLabel'),
+      ring: document.getElementById('ring'),
+      btnMain: document.getElementById('btnMain'),
+      iconPlay: document.getElementById('iconPlay'),
+      iconPause: document.getElementById('iconPause'),
+      counter: document.getElementById('counter'),
+    };
+
+    this.ringEl = this.el.ring;
+    this.ringEl.style.strokeDasharray = CIRCUMFERENCE;
+    this.ringEl.style.strokeDashoffset = '0';
+
+    this.bindEvents();
+    this.bindSettings();
+    this.applyDurations();
+    this.renderTime();
+    this.renderDots();
+  }
+
+  bindEvents() {
+    this.el.btnMain.addEventListener('click', () => this.toggleRun());
+    document.getElementById('btnSkip').addEventListener('click', () => this.skip());
+    document.getElementById('btnReset').addEventListener('click', () => this.reset());
+
+    document.querySelectorAll('.mode-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        if (this.isRunning) return;
+        this.switchMode(tab.dataset.mode);
+      });
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && e.target === document.body) {
+        e.preventDefault();
+        this.toggleRun();
+      }
+    });
+
+    document.addEventListener('click', () => {
+      if (Notification.permission === 'default') {
+        Notification.requestPermission();
+      }
+    }, { once: true });
+  }
+
+  bindSettings() {
+    const overlay = document.getElementById('modalOverlay');
+    const closeModal = () => overlay.classList.remove('open');
+    const openModal = () => {
+      document.getElementById('valWork').value = this.settings.work;
+      document.getElementById('valShortBreak').value = this.settings.shortBreak;
+      document.getElementById('valLongBreak').value = this.settings.longBreak;
+      overlay.classList.add('open');
+    };
+
+    document.getElementById('btnSettings').addEventListener('click', openModal);
+    document.getElementById('btnModalClose').addEventListener('click', closeModal);
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) closeModal();
+    });
+
+    document.getElementById('btnSave').addEventListener('click', () => {
+      this.settings = {
+        work: this.clampVal('work', +document.getElementById('valWork').value),
+        shortBreak: this.clampVal('shortBreak', +document.getElementById('valShortBreak').value),
+        longBreak: this.clampVal('longBreak', +document.getElementById('valLongBreak').value),
+      };
+      saveSettings(this.settings);
+      this.applyDurations();
+      if (!this.isRunning) {
+        this.timeLeft = durations[this.mode];
+        this.totalTime = durations[this.mode];
+        this.renderTime();
+        this.updateRing();
+      }
+      closeModal();
+    });
+
+    document.getElementById('btnDefaults').addEventListener('click', () => {
+      this.settings = { ...DEFAULTS };
+      saveSettings(this.settings);
+      document.getElementById('valWork').value = DEFAULTS.work;
+      document.getElementById('valShortBreak').value = DEFAULTS.shortBreak;
+      document.getElementById('valLongBreak').value = DEFAULTS.longBreak;
+      this.applyDurations();
+      if (!this.isRunning) {
+        this.timeLeft = durations[this.mode];
+        this.totalTime = durations[this.mode];
+        this.renderTime();
+        this.updateRing();
+      }
+      closeModal();
+    });
+
+    // +/- buttons
+    document.querySelectorAll('.setting-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.target;
+        const dir = parseInt(btn.dataset.dir);
+        const input = document.getElementById(target === 'work' ? 'valWork' : target === 'shortBreak' ? 'valShortBreak' : 'valLongBreak');
+        const newVal = this.clampVal(target, +input.value + dir);
+        input.value = newVal;
+      });
+    });
+
+    // Direct input validation
+    document.querySelectorAll('.setting-value').forEach(input => {
+      input.addEventListener('change', () => {
+        const target = input.id === 'valWork' ? 'work' : input.id === 'valShortBreak' ? 'shortBreak' : 'longBreak';
+        input.value = this.clampVal(target, +input.value);
+      });
+    });
+  }
+
+  clampVal(mode, val) {
+    if (isNaN(val) || val < 1) return 1;
+    const max = mode === 'shortBreak' ? 60 : 120;
+    return Math.min(val, max);
+  }
+
+  applyDurations() {
+    Object.assign(durations, getDurations(this.settings));
+  }
+
+  switchMode(mode) {
+    this.mode = mode;
+    this.timeLeft = durations[mode];
+    this.totalTime = durations[mode];
+    this.isRunning = false;
+    this.stopTimer();
+    this.updateUI();
+
+    document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
+    document.querySelector(`.mode-tab[data-mode="${mode}"]`).classList.add('active');
+
+    this.renderTime();
+    this.updateRing();
+  }
+
+  toggleRun() {
+    this.isRunning ? this.pause() : this.start();
+  }
+
+  start() {
+    this.isRunning = true;
+    this.el.timer.classList.remove('paused');
+    this.el.iconPlay.style.display = 'none';
+    this.el.iconPause.style.display = 'block';
+    this.el.btnMain.classList.add('pause-mode');
+    document.title = `${this.formatTime(this.timeLeft)} - ${LABELS[this.mode]}`;
+
+    this.intervalId = setInterval(() => {
+      this.timeLeft--;
+      this.renderTime();
+      this.updateRing();
+      document.title = `${this.formatTime(this.timeLeft)} - ${LABELS[this.mode]}`;
+
+      if (this.timeLeft <= 0) {
+        this.finish();
+      }
+    }, 1000);
+  }
+
+  pause() {
+    this.isRunning = false;
+    this.stopTimer();
+    this.el.timer.classList.add('paused');
+    this.el.iconPlay.style.display = 'block';
+    this.el.iconPause.style.display = 'none';
+    this.el.btnMain.classList.remove('pause-mode');
+    document.title = '番茄钟 - 已暂停';
+  }
+
+  stopTimer() {
+    if (this.intervalId) {
+      clearInterval(this.intervalId);
+      this.intervalId = null;
+    }
+  }
+
+  reset() {
+    this.isRunning = false;
+    this.stopTimer();
+    this.timeLeft = durations[this.mode];
+    this.totalTime = durations[this.mode];
+    this.el.timer.classList.remove('paused');
+    this.el.iconPlay.style.display = 'block';
+    this.el.iconPause.style.display = 'none';
+    this.el.btnMain.classList.remove('pause-mode');
+    this.renderTime();
+    this.updateRing();
+    document.title = '番茄钟';
+    this.ringEl.style.transition = 'none';
+    requestAnimationFrame(() => {
+      this.updateRing();
+      requestAnimationFrame(() => {
+        this.ringEl.style.transition = 'stroke-dashoffset 1s linear, stroke 0.5s ease';
+      });
+    });
+  }
+
+  skip() {
+    this.finish(true);
+  }
+
+  finish(skipped = false) {
+    this.isRunning = false;
+    this.stopTimer();
+
+    if (this.mode === 'work' && !skipped) {
+      this.pomodoroCount++;
+      this.renderDots();
+    }
+
+    this.playSound();
+    if (!skipped) {
+      this.notify();
+    }
+
+    let nextMode;
+    if (this.mode === 'work') {
+      nextMode = (this.pomodoroCount > 0 && this.pomodoroCount % 4 === 0) ? 'longBreak' : 'shortBreak';
+    } else {
+      nextMode = 'work';
+    }
+
+    this.mode = nextMode;
+    this.timeLeft = durations[nextMode];
+    this.totalTime = durations[nextMode];
+
+    this.updateUI();
+    document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
+    document.querySelector(`.mode-tab[data-mode="${nextMode}"]`).classList.add('active');
+
+    this.el.timer.classList.remove('paused');
+    this.el.iconPlay.style.display = 'block';
+    this.el.iconPause.style.display = 'none';
+    this.el.btnMain.classList.remove('pause-mode');
+    this.renderTime();
+    this.updateRing();
+    document.title = '番茄钟';
+  }
+
+  updateUI() {
+    this.el.app.className = 'container';
+    const modeClassMap = {
+      work: 'work-mode',
+      shortBreak: 'short-break-mode',
+      longBreak: 'long-break-mode',
+    };
+    this.el.app.classList.add(modeClassMap[this.mode]);
+    this.el.modeLabel.textContent = LABELS[this.mode];
+  }
+
+  formatTime(seconds) {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  renderTime() {
+    this.el.timer.textContent = this.formatTime(this.timeLeft);
+  }
+
+  updateRing() {
+    const progress = 1 - (this.timeLeft / this.totalTime);
+    this.ringEl.style.strokeDashoffset = CIRCUMFERENCE * progress;
+  }
+
+  renderDots() {
+    const filled = this.pomodoroCount % 4;
+    let html = '';
+    for (let i = 0; i < 4; i++) {
+      html += `<span class="dot${i < filled ? ' done' : ''}"></span>`;
+    }
+    this.el.counter.innerHTML = html;
+  }
+
+  playSound() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const notes = [523.25, 659.25, 783.99];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.3, ctx.currentTime + i * 0.15);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.15 + 0.3);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + i * 0.15);
+        osc.stop(ctx.currentTime + i * 0.15 + 0.3);
+      });
+    } catch (_) {}
+  }
+
+  notify() {
+    if (Notification.permission !== 'granted') return;
+    const messages = {
+      work: { title: '🍅 番茄完成！', body: '做得不错，休息一下吧～' },
+      shortBreak: { title: '☕ 休息结束', body: '准备开始下一个番茄！' },
+      longBreak: { title: '🌿 长休息结束', body: '精力恢复，开始新一轮番茄吧！' },
+    };
+    const msg = messages[this.mode] || messages.work;
+    new Notification(msg.title, { body: msg.body, icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🍅</text></svg>' });
+  }
+}
+
+const app = new PomodoroApp();
+</script>
+</body>
+</html>
